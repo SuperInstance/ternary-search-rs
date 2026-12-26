@@ -10,3 +10,4 @@ The server now listens on this machine only, and a long query cannot crash a req
 - The concept boost no longer lowers negative scores.
 - NaN and infinite values are refused.
 - `--vectors` is required; the built-in file paths are gone.
+- `/` and `/stats` report the package version.

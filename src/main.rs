@@ -248,7 +248,11 @@ async fn stats_handler(State(state): State<AppState>) -> Json<StatsResponse> {
         total_crates: state.store.len,
         dimensions: DIM,
         concepts: state.store.concept_index.len(),
-        engine: "ternary-search-rs/0.1.0 (rust+axum+rayon)",
+        engine: concat!(
+            "ternary-search-rs/",
+            env!("CARGO_PKG_VERSION"),
+            " (rust+axum+rayon)"
+        ),
     })
 }
 
@@ -261,7 +265,7 @@ async fn healthz_handler() -> &'static str {
 async fn root_handler() -> Json<serde_json::Value> {
     Json(serde_json::json!({
         "service": "SuperInstance Ternary Search",
-        "version": "0.1.0",
+        "version": env!("CARGO_PKG_VERSION"),
         "endpoints": [
             "/search?q=<comma-separated-384-floats>&k=10",
             "/concepts",
@@ -502,5 +506,15 @@ mod tests {
             .unwrap();
         let result = runtime.block_on(search_handler(State(state), Query(params)));
         assert_eq!(result.err().unwrap().0, StatusCode::BAD_REQUEST);
+    }
+}
+
+#[cfg(test)]
+mod version_tests {
+    #[test]
+    fn the_reported_version_is_the_package_version() {
+        let runtime = tokio::runtime::Runtime::new().unwrap();
+        let info = runtime.block_on(super::root_handler());
+        assert_eq!(info.0["version"], env!("CARGO_PKG_VERSION"));
     }
 }
