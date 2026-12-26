@@ -4,7 +4,7 @@
 use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
 
-use crate::vectors::{VectorStore, DIM};
+use crate::vectors::{cosine, VectorStore, DIM};
 
 /// A cross-pollination pair from the analysis file.
 #[derive(Debug, Serialize, Deserialize, Clone)]
@@ -99,9 +99,8 @@ impl ConceptAnalysis {
                         // For each a, find best b in members_b
                         let mut best_b = (0usize, 0.0f32);
                         for &b in members_b {
-                            let sim: f32 = (0..DIM)
-                                .map(|d| store.data[a * DIM + d] * store.data[b * DIM + d])
-                                .sum();
+                            let row = |i: usize| &store.data[i * DIM..(i + 1) * DIM];
+                            let sim = cosine(row(a), store.norms[a], row(b));
                             if sim > best_b.1 {
                                 best_b = (b, sim);
                             }

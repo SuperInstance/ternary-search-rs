@@ -7,6 +7,21 @@ use std::path::Path;
 
 pub const DIM: usize = 384;
 
+fn cosine_from(dot: f32, denom: f32) -> f32 {
+    if denom > 1e-12 {
+        dot / denom
+    } else {
+        0.0
+    }
+}
+
+/// Cosine similarity of two vectors, given the length of the first.
+pub fn cosine(a: &[f32], a_norm: f32, b: &[f32]) -> f32 {
+    let dot: f32 = a.iter().zip(b).map(|(x, y)| x * y).sum();
+    let b_norm: f32 = b.iter().map(|x| x * x).sum::<f32>().sqrt();
+    cosine_from(dot, a_norm * b_norm)
+}
+
 /// One record parsed from NDJSON.
 #[derive(Debug, Deserialize)]
 pub struct Record {
@@ -15,8 +30,6 @@ pub struct Record {
     #[serde(default)]
     pub concepts: Vec<String>,
     pub values: Vec<f32>,
-    #[serde(default)]
-    pub readme_length: Option<u64>,
 }
 
 /// SoA (Structure of Arrays) layout for cache-aligned vector scan.
@@ -56,14 +69,6 @@ pub struct ConceptInfo {
     pub centroid_norm: f32,
 }
 
-#[derive(Debug, Serialize)]
-pub struct Stats {
-    pub total_crates: usize,
-    pub dimensions: usize,
-    pub concepts: usize,
-    pub engine: &'static str,
-}
-
 impl VectorStore {
     /// Load vectors from an NDJSON file.
     pub fn load(path: &Path) -> Result<Self, String> {
@@ -84,6 +89,11 @@ impl VectorStore {
                     rec.values.len()
                 ));
             }
+            if rec.values.iter().any(|x| !x.is_finite())
+                || !rec.values.iter().map(|x| x * x).sum::<f32>().is_finite()
+            {
+                return Err(format!("line {i}: value out of range"));
+            }
             records.push(rec);
         }
 
@@ -103,7 +113,10 @@ impl VectorStore {
             data.extend_from_slice(&rec.values);
             names.push(rec.name.clone());
             descriptions.push(rec.description.clone());
-            concepts.push(rec.concepts.clone());
+            let mut own = rec.concepts.clone();
+            own.sort();
+            own.dedup();
+            concepts.push(own);
         }
 
         // Precompute L2 norms
@@ -172,16 +185,11 @@ impl VectorStore {
     /// Since BGE embeddings are already normalized, norm_q ≈ 1.
     #[inline(always)]
     fn cosine(&self, query: &[f32; DIM], query_norm: f32, row: usize) -> f32 {
-        let raw = self.dot(query, row);
-        let denom = query_norm * self.norms[row];
-        if denom > 1e-12 {
-            raw / denom
-        } else {
-            0.0
-        }
+        cosine_from(self.dot(query, row), query_norm * self.norms[row])
     }
 
     /// Compute similarities against all vectors in parallel, return top-k.
+    #[allow(clippy::type_complexity)]
     pub fn search(
         &self,
         query: &[f32; DIM],
@@ -208,7 +216,9 @@ impl VectorStore {
                 let mut score = sims[i];
                 if let Some(members) = concept_members {
                     if members.binary_search(&i).is_ok() {
-                        score *= concept_boost;
+                        // Added as a share of the magnitude, so that a negative
+                        // similarity is not pushed further down.
+                        score += score.abs() * (concept_boost - 1.0);
                     }
                 }
                 (i, score)
@@ -228,13 +238,11 @@ impl VectorStore {
     /// Find the nearest concept cluster centroid.
     fn classify_concept(&self, query: &[f32; DIM]) -> (Option<String>, f32) {
         let mut best_concept: Option<String> = None;
-        let mut best_sim = -1.0f32;
+        let mut best_sim = f32::NEG_INFINITY;
+        let query_norm: f32 = query.iter().map(|v| v * v).sum::<f32>().sqrt();
 
         for (concept, centroid) in &self.concept_centroids {
-            let mut sim = 0.0f32;
-            for i in 0..DIM {
-                sim += query[i] * centroid[i];
-            }
+            let sim = cosine(query, query_norm, centroid);
             if sim > best_sim {
                 best_sim = sim;
                 best_concept = Some(concept.clone());
