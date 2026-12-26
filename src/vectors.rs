@@ -76,8 +76,8 @@ impl VectorStore {
             if line.trim().is_empty() {
                 continue;
             }
-            let rec: Record = serde_json::from_str(line)
-                .map_err(|e| format!("parse line {i}: {e}"))?;
+            let rec: Record =
+                serde_json::from_str(line).map_err(|e| format!("parse line {i}: {e}"))?;
             if rec.values.len() != DIM {
                 return Err(format!(
                     "line {i}: expected {DIM} dims, got {}",
@@ -200,9 +200,8 @@ impl VectorStore {
             .collect();
 
         // Build boosted scores
-        let concept_members: Option<&Vec<usize>> = concept
-            .as_ref()
-            .and_then(|c| self.concept_index.get(c));
+        let concept_members: Option<&Vec<usize>> =
+            concept.as_ref().and_then(|c| self.concept_index.get(c));
 
         let mut scored: Vec<(usize, f32)> = (0..self.len)
             .map(|i| {
@@ -221,9 +220,7 @@ impl VectorStore {
         scored.select_nth_unstable_by(k.saturating_sub(1), |a, b| {
             b.1.partial_cmp(&a.1).unwrap_or(std::cmp::Ordering::Equal)
         });
-        scored[..k].sort_by(|a, b| {
-            b.1.partial_cmp(&a.1).unwrap_or(std::cmp::Ordering::Equal)
-        });
+        scored[..k].sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap_or(std::cmp::Ordering::Equal));
 
         (scored[..k].to_vec(), concept.map(|c| (c, concept_sim)))
     }
@@ -276,9 +273,7 @@ impl VectorStore {
             })
             .collect();
 
-        scored.sort_by(|a, b| {
-            b.1.partial_cmp(&a.1).unwrap_or(std::cmp::Ordering::Equal)
-        });
+        scored.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap_or(std::cmp::Ordering::Equal));
 
         scored.into_iter().take(top_k).collect()
     }
@@ -300,7 +295,11 @@ impl VectorStore {
             .iter()
             .map(|(concept, centroid)| {
                 let norm = centroid.iter().map(|v| v * v).sum::<f32>().sqrt();
-                let count = self.concept_index.get(concept).map(|v| v.len()).unwrap_or(0);
+                let count = self
+                    .concept_index
+                    .get(concept)
+                    .map(|v| v.len())
+                    .unwrap_or(0);
                 (
                     concept.clone(),
                     ConceptInfo {

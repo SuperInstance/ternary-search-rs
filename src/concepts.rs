@@ -4,7 +4,6 @@
 use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
 
-
 use crate::vectors::{VectorStore, DIM};
 
 /// A cross-pollination pair from the analysis file.
@@ -50,8 +49,8 @@ impl ConceptAnalysis {
     ) -> Result<Self, String> {
         if let Some(p) = path {
             if p.exists() {
-                let content = std::fs::read_to_string(p)
-                    .map_err(|e| format!("read {}: {e}", p.display()))?;
+                let content =
+                    std::fs::read_to_string(p).map_err(|e| format!("read {}: {e}", p.display()))?;
                 let file: AnalysisFile =
                     serde_json::from_str(&content).map_err(|e| format!("parse analysis: {e}"))?;
                 tracing::info!(
@@ -109,9 +108,7 @@ impl ConceptAnalysis {
                         }
                         (a, best_b.0, best_b.1)
                     })
-                    .max_by(|x, y| {
-                        x.2.partial_cmp(&y.2).unwrap_or(std::cmp::Ordering::Equal)
-                    });
+                    .max_by(|x, y| x.2.partial_cmp(&y.2).unwrap_or(std::cmp::Ordering::Equal));
 
                 if let Some((a, b, sim)) = best {
                     if sim > 0.5 {
@@ -127,7 +124,11 @@ impl ConceptAnalysis {
             }
         }
 
-        pairs.sort_by(|a, b| b.similarity.partial_cmp(&a.similarity).unwrap_or(std::cmp::Ordering::Equal));
+        pairs.sort_by(|a, b| {
+            b.similarity
+                .partial_cmp(&a.similarity)
+                .unwrap_or(std::cmp::Ordering::Equal)
+        });
         pairs
     }
 }

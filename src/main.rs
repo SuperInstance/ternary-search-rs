@@ -1,7 +1,7 @@
 //! Ternary vector search server — high-performance Rust replacement for the Python semantic search server.
 
-mod vectors;
 mod concepts;
+mod vectors;
 
 use std::collections::HashMap;
 use std::net::SocketAddr;
@@ -23,7 +23,10 @@ use vectors::{SearchHit, VectorStore, DIM};
 
 /// CLI args.
 #[derive(Parser, Debug)]
-#[command(name = "ternary-search", about = "High-performance ternary vector search server")]
+#[command(
+    name = "ternary-search",
+    about = "High-performance ternary vector search server"
+)]
 struct Args {
     /// Path to fleet_embeddings.ndjson
     #[arg(long, env = "VECTORS_FILE")]
@@ -128,10 +131,9 @@ async fn search_handler(
     State(state): State<AppState>,
     Query(params): Query<SearchQuery>,
 ) -> Result<Json<SearchResponse>, (StatusCode, String)> {
-    let q = params.q.ok_or((
-        StatusCode::BAD_REQUEST,
-        "Missing ?q= parameter".into(),
-    ))?;
+    let q = params
+        .q
+        .ok_or((StatusCode::BAD_REQUEST, "Missing ?q= parameter".into()))?;
 
     let top_k = params.k.unwrap_or(10).clamp(1, 100);
 
@@ -168,11 +170,9 @@ async fn search_handler(
         .collect();
 
     // Cross-pollination: crates NOT in the matched concept
-    let cross_raw = state.store.cross_pollination(
-        &query_vec,
-        concept_name.as_deref(),
-        5,
-    );
+    let cross_raw = state
+        .store
+        .cross_pollination(&query_vec, concept_name.as_deref(), 5);
     let cross: Vec<SearchHit> = cross_raw
         .iter()
         .map(|(idx, score)| state.store.hit(*idx, *score, false))
@@ -216,10 +216,7 @@ async fn concept_detail_handler(
                 members_sample,
             }))
         }
-        None => Err((
-            StatusCode::NOT_FOUND,
-            format!("Unknown concept: {name}"),
-        )),
+        None => Err((StatusCode::NOT_FOUND, format!("Unknown concept: {name}"))),
     }
 }
 
@@ -278,25 +275,25 @@ fn main() {
     let args = Args::parse();
 
     // Resolve vectors file path
-    let vectors_path = args.vectors.as_deref().unwrap_or(
-        "/home/phoenix/.openclaw/workspace/fleet_embeddings.ndjson",
-    );
-    let analysis_path = args.analysis.as_deref().unwrap_or(
-        "/home/phoenix/.openclaw/workspace/concept_analysis.json",
-    );
+    let vectors_path = args
+        .vectors
+        .as_deref()
+        .unwrap_or("/home/phoenix/.openclaw/workspace/fleet_embeddings.ndjson");
+    let analysis_path = args
+        .analysis
+        .as_deref()
+        .unwrap_or("/home/phoenix/.openclaw/workspace/concept_analysis.json");
 
     tracing::info!("Loading vectors from {vectors_path}");
 
     // Load vectors (blocking — startup only)
-    let store = VectorStore::load(std::path::Path::new(vectors_path))
-        .expect("Failed to load vectors");
+    let store =
+        VectorStore::load(std::path::Path::new(vectors_path)).expect("Failed to load vectors");
 
     tracing::info!("Loading analysis from {analysis_path}");
-    let analysis = ConceptAnalysis::load_or_compute(
-        Some(std::path::Path::new(analysis_path)),
-        &store,
-    )
-    .expect("Failed to load analysis");
+    let analysis =
+        ConceptAnalysis::load_or_compute(Some(std::path::Path::new(analysis_path)), &store)
+            .expect("Failed to load analysis");
 
     let state = AppState {
         store: Arc::new(store),
